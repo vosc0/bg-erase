@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UnBackground · Video Background Remover</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #0b0d0c;
+    --panel: #14181a;
+    --panel-2: #1c2125;
+    --border: #2a3036;
+    --text: #e8ece9;
+    --muted: #8b9a93;
+    --accent: #c6ff3d;
+    --accent-2: #79f0a4;
+    --danger: #ff6b6b;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Fraunces', Georgia, serif; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(198,255,61,0.07), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(121,240,164,0.05), transparent 60%),
+      var(--bg);
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 40px 28px 80px; }
+
+  header.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 40px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; color: #08110a; font-weight: 800; font-family: 'JetBrains Mono', monospace;
+    box-shadow: 0 8px 30px rgba(198,255,61,0.18);
+  }
+  .brand h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand small { display: block; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.18em; }
+  .ghlink { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); text-decoration: none; border: 1px solid var(--border); padding: 8px 14px; border-radius: 999px; transition: all .2s ease; }
+  .ghlink:hover { color: var(--text); border-color: var(--accent); }
+
+  .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 28px; align-items: stretch; }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+  }
+  .card h2 { margin: 0 0 6px; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+  .card .lede { color: var(--muted); margin: 0 0 22px; font-size: 15px; font-family: 'JetBrains Mono', monospace; }
+
+  /* Drop zone */
+  .dropzone {
+    border: 1.5px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 38px 22px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .25s ease;
+    background: var(--panel-2);
+  }
+  .dropzone:hover, .dropzone.drag {
+    border-color: var(--accent);
+    background: #1a2418;
+    transform: translateY(-2px);
+  }
+  .dropzone strong { display: block; font-size: 20px; margin-bottom: 6px; }
+  .dropzone span { color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  .dropzone .icon { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 12px; background: #232b2e; display: grid; place-items: center; color: var(--accent); }
+  .dropzone .icon svg { width: 26px; height: 26px; }
+
+  /* Options */
+  .options { display: flex; flex-direction: column; gap: 18px; }
+  .opt-group label.legend { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.18em; text-transform: uppercase; display: block; margin-bottom: 10px; }
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  @media (max-width: 520px) { .seg { grid-template-columns: repeat(2, 1fr); } }
+  .seg button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 12px 10px; border-radius: 10px; cursor: pointer; font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    transition: all .2s ease;
+  }
+  .seg button:hover { border-color: #3a4248; }
+  .seg button.active { background: var(--accent); color: #08110a; border-color: var(--accent); font-weight: 600; }
+
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .row .field { display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--border); padding: 8px 12px; border-radius: 10px; }
+  .row .field label { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); }
+  .row input[type="color"] { width: 36px; height: 28px; border: none; background: transparent; cursor: pointer; padding: 0; }
+  .row input[type="file"]::file-selector-button {
+    background: transparent; color: var(--accent); border: 1px solid var(--border);
+    padding: 6px 10px; border-radius: 8px; cursor: pointer; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  }
+
+  /* Buttons */
+  .actions { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+  .btn {
+    border: none; cursor: pointer; padding: 13px 22px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; font-size: 13px;
+    transition: all .2s ease; letter-spacing: 0.02em;
+  }
+  .btn-primary { background: var(--accent); color: #08110a; font-weight: 600; }
+  .btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(198,255,61,0.25); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-download { background: var(--accent-2); color: #08110a; font-weight: 600; }
+  .btn-download:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(121,240,164,0.25); }
+
+  /* Preview */
+  .preview-card { display: flex; flex-direction: column; }
+  .preview-stage {
+    flex: 1; min-height: 320px; background: #07090a; border-radius: 10px; border: 1px solid var(--border);
+    display: grid; place-items: center; position: relative; overflow: hidden;
+  }
+  .preview-stage canvas, .preview-stage video { max-width: 100%; max-height: 460px; display: block; }
+  .preview-stage .placeholder { color: var(--muted); text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 13px; padding: 30px; }
+  .preview-stage .placeholder svg { width: 56px; height: 56px; margin-bottom: 12px; opacity: 0.4; }
+  .progress-bar { width: 100%; height: 4px; background: var(--panel-2); border-radius: 2px; overflow: hidden; margin-top: 14px; }
+  .progress-bar > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); width: 0%; transition: width .2s ease; }
+  .status { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); margin-top: 10px; min-height: 18px; }
+  .status.error { color: var(--danger); }
+
+  /* Footer info */
+  .footer-note { margin-top: 36px; text-align: center; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.06em; }
+  .footer-note span.dot { color: var(--accent); }
+
+  .hidden { display: none !important; }
+  video.source-video { display: none; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">UB</div>
+        <div>
+          <h1>UnBackground</h1>
+          <small>video bg remover · runs in your browser</small>
+        </div>
+      </div>
+      <a class="ghlink" href="https://github.com" target="_blank" rel="noopener">view on github →</a>
+    </header>
+
+    <section class="hero">
+      <!-- Left: Upload + Options -->
+      <div class="card">
+        <h2>Remove video backgrounds, locally.</h2>
+        <p class="lede">// upload mp4 → pick background → export mp4</p>
+
+        <div class="dropzone" id="dropzone" data-testid="upload-dropzone">
+          <div class="icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <strong id="dropzone-label">Drop your MP4 here</strong>
+          <span>or click to browse · max ~100MB recommended</span>
+          <input type="file" id="file-input" accept="video/mp4,video/*" hidden data-testid="file-input" />
+        </div>
+
+        <div class="options" style="margin-top: 22px;">
+          <div class="opt-group">
+            <label class="legend">Background</label>
+            <div class="seg" id="bg-mode">
+              <button data-mode="black" class="active" data-testid="bg-black">Black</button>
+              <button data-mode="color" data-testid="bg-color">Color</button>
+              <button data-mode="green" data-testid="bg-green">Green Screen</button>
+              <button data-mode="image" data-testid="bg-image">Image</button>
+            </div>
+          </div>
+
+          <div class="row" id="color-row" style="display:none;">
+            <div class="field">
+              <label>Pick color</label>
+              <input type="color" id="bg-color-picker" value="#000000" data-testid="color-picker" />
+            </div>
+          </div>
+          <div class="row" id="image-row" style="display:none;">
+            <div class="field">
+              <label>Image</label>
+              <input type="file" id="bg-image-input" accept="image/*" data-testid="bg-image-input" />
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="process-btn" disabled data-testid="process-btn">Start Processing</button>
+          <button class="btn btn-ghost" id="reset-btn" data-testid="reset-btn">Reset</button>
+        </div>
+
+        <div class="progress-bar"><div id="progress-fill"></div></div>
+        <div class="status" id="status" data-testid="status">// waiting for video upload</div>
+      </div>
+
+      <!-- Right: Preview / Output -->
+      <div class="card preview-card">
+        <h2 style="margin-bottom: 18px;">Preview</h2>
+        <div class="preview-stage" id="preview-stage">
+          <div class="placeholder" id="placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            <div>Your processed video will appear here</div>
+          </div>
+          <video id="source-video" class="source-video" muted playsinline></video>
+          <canvas id="output-canvas" class="hidden"></canvas>
+          <video id="result-video" class="hidden" controls playsinline></video>
+        </div>
+        <div class="actions" id="download-actions" style="display:none;">
+          <a class="btn btn-download" id="download-btn" download="unbackground.mp4" data-testid="download-btn">Download MP4 ↓</a>
+          <button class="btn btn-ghost" id="reprocess-btn" data-testid="reprocess-btn">Process again</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      <span class="dot">●</span> All processing happens locally in your browser via MediaPipe Selfie Segmentation. Nothing is uploaded.
+    </div>
+  </div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const dropzone = $('dropzone');
+  const fileInput = $('file-input');
+  const sourceVideo = $('source-video');
+  const outputCanvas = $('output-canvas');
+  const ctx = outputCanvas.getContext('2d');
+  const placeholder = $('placeholder');
+  const resultVideo = $('result-video');
+  const downloadActions = $('download-actions');
+  const downloadBtn = $('download-btn');
+  const processBtn = $('process-btn');
+  const reprocessBtn = $('reprocess-btn');
+  const resetBtn = $('reset-btn');
+  const statusEl = $('status');
+  const progressFill = $('progress-fill');
+  const dropzoneLabel = $('dropzone-label');
+  const colorPicker = $('bg-color-picker');
+  const bgImageInput = $('bg-image-input');
+  const colorRow = $('color-row');
+  const imageRow = $('image-row');
+
+  let videoFile = null;
+  let bgMode = 'black';
+  let bgColor = '#000000';
+  let bgImage = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let segmenter = null;
+  let processing = false;
+
+  function setStatus(msg, isError = false) {
+    statusEl.textContent = msg;
+    statusEl.classList.toggle('error', isError);
+  }
+
+  function setProgress(pct) {
+    progressFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  }
+
+  // ----- Drag & drop -----
+  dropzone.addEventListener('click', () => fileInput.click());
+  ['dragenter', 'dragover'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('drag'); })
+  );
+  ['dragleave', 'drop'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); })
+  );
+  dropzone.addEventListener('drop', (e) => {
+    const f = e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  fileInput.addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (f) handleFile(f);
+  });
+
+  function handleFile(f) {
+    if (!f.type.startsWith('video/')) { setStatus('// please drop a video file', true); return; }
+    videoFile = f;
+    const url = URL.createObjectURL(f);
+    sourceVideo.src = url;
+    sourceVideo.onloadedmetadata = () => {
+      dropzoneLabel.textContent = f.name;
+      processBtn.disabled = false;
+      setStatus(`// loaded · ${Math.round(sourceVideo.duration*10)/10}s · ${sourceVideo.videoWidth}×${sourceVideo.videoHeight}`);
+    };
+  }
+
+  // ----- Background mode buttons -----
+  document.querySelectorAll('#bg-mode button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#bg-mode button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      bgMode = btn.dataset.mode;
+      colorRow.style.display = bgMode === 'color' ? 'flex' : 'none';
+      imageRow.style.display = bgMode === 'image' ? 'flex' : 'none';
+    });
+  });
+  colorPicker.addEventListener('input', (e) => { bgColor = e.target.value; });
+  bgImageInput.addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => { bgImage = img; setStatus('// bg image loaded'); };
+    img.src = URL.createObjectURL(f);
+  });
+
+  // ----- Process button -----
+  processBtn.addEventListener('click', startProcessing);
+  reprocessBtn.addEventListener('click', startProcessing);
+  resetBtn.addEventListener('click', () => location.reload());
+
+  async function ensureSegmenter() {
+    if (segmenter) return segmenter;
+    setStatus('// loading model…');
+    segmenter = new SelfieSegmentation({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/${file}`
+    });
+    segmenter.setOptions({ modelSelection: 1, selfieMode: false });
+    await segmenter.initialize();
+    return segmenter;
+  }
+
+  function pickRecorderMime() {
+    const candidates = [
+      'video/mp4;codecs=avc1.42E01E',
+      'video/mp4;codecs=avc1',
+      'video/mp4',
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm'
+    ];
+    for (const m of candidates) {
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+    }
+    return '';
+  }
+
+  async function startProcessing() {
+    if (!videoFile || processing) return;
+    processing = true;
+    processBtn.disabled = true;
+    downloadActions.style.display = 'none';
+    resultVideo.classList.add('hidden');
+    placeholder.classList.add('hidden');
+    outputCanvas.classList.remove('hidden');
+
+    const seg = await ensureSegmenter();
+
+    // Configure canvas to video size
+    const W = sourceVideo.videoWidth;
+    const H = sourceVideo.videoHeight;
+    outputCanvas.width = W;
+    outputCanvas.height = H;
+
+    // Setup recorder from canvas stream
+    const fps = 30;
+    const stream = outputCanvas.captureStream(fps);
+    // Add audio track from source video if available
+    try {
+      const srcStream = sourceVideo.captureStream ? sourceVideo.captureStream() : null;
+      if (srcStream) {
+        srcStream.getAudioTracks().forEach(t => stream.addTrack(t));
+      }
+    } catch (e) { /* ignore */ }
+
+    const mime = pickRecorderMime();
+    if (!mime) {
+      setStatus('// MediaRecorder not supported in this browser', true);
+      processing = false;
+      processBtn.disabled = false;
+      return;
+    }
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5_000_000 });
+    mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => finalizeRecording(mime);
+
+    // Segmentation result handler — composites onto canvas
+    seg.onResults((results) => {
+      ctx.save();
+      ctx.clearRect(0, 0, W, H);
+      // Draw the person mask area only, with hard composite
+      ctx.drawImage(results.segmentationMask, 0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.drawImage(results.image, 0, 0, W, H);
+      // Now fill the background behind the person
+      ctx.globalCompositeOperation = 'destination-over';
+      drawBackground(ctx, W, H);
+      ctx.restore();
+    });
+
+    setStatus('// processing…');
+    setProgress(0);
+
+    // Play through the source video, feed frames to segmenter
+    sourceVideo.currentTime = 0;
+    sourceVideo.muted = true;
+    await sourceVideo.play().catch(() => {});
+
+    mediaRecorder.start();
+
+    const duration = sourceVideo.duration || 0;
+    let cancelled = false;
+    const stopAndFinish = () => {
+      if (cancelled) return; cancelled = true;
+      try { mediaRecorder.state !== 'inactive' && mediaRecorder.stop(); } catch (e) {}
+      try { sourceVideo.pause(); } catch(e) {}
+    };
+    sourceVideo.onended = stopAndFinish;
+
+    const loop = async () => {
+      if (sourceVideo.ended || sourceVideo.paused) { stopAndFinish(); return; }
+      try {
+        await seg.send({ image: sourceVideo });
+      } catch (e) {
+        console.error(e);
+      }
+      if (duration) setProgress((sourceVideo.currentTime / duration) * 100);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  function drawBackground(ctx, W, H) {
+    if (bgMode === 'black') {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+    } else if (bgMode === 'color') {
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, W, H);
+    } else if (bgMode === 'green') {
+      ctx.fillStyle = '#00b140';
+      ctx.fillRect(0, 0, W, H);
+    } else if (bgMode === 'image' && bgImage) {
+      // cover-fit
+      const ir = bgImage.width / bgImage.height;
+      const cr = W / H;
+      let dw, dh;
+      if (ir > cr) { dh = H; dw = H * ir; }
+      else { dw = W; dh = W / ir; }
+      ctx.drawImage(bgImage, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function finalizeRecording(mime) {
+    processing = false;
+    setProgress(100);
+    const isMp4 = mime.includes('mp4');
+    const blob = new Blob(recordedChunks, { type: mime });
+    const url = URL.createObjectURL(blob);
+    resultVideo.src = url;
+    resultVideo.classList.remove('hidden');
+    outputCanvas.classList.add('hidden');
+    downloadActions.style.display = 'flex';
+    downloadBtn.href = url;
+    downloadBtn.download = isMp4 ? 'unbackground.mp4' : 'unbackground.webm';
+    downloadBtn.textContent = isMp4 ? 'Download MP4 ↓' : 'Download WebM ↓ (MP4 unsupported here)';
+    setStatus(isMp4
+      ? '// done · mp4 ready to download'
+      : '// done · your browser does not support mp4 recording — saved as webm (open in any player)');
+    processBtn.disabled = false;
+  }
+})();
+</script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v833ccba57c9e4d2798f2e76cebdd09a11778172276447" integrity="sha512-57MDmcccJXYtNnH+ZiBwzC4jb2rvgVCEokYN+L/nLlmO8rfYT/gIpW2A569iJ/3b+0UEasghjuZH/ma3wIs/EQ==" data-cf-beacon='{"version":"2024.11.0","token":"7f7b0fd8732c4326aae4b9d58d5c514a","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
